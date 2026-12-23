@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GIF-Редактор</title>
+<style>
+:root{--bg:#0f1220;--p:#171b2e;--p2:#1f2440;--ln:#2a3155;--ac:#5b8cff;--ac2:#7cf0c8;--tx:#e8ecff;--mu:#9aa3c7;--dg:#ff6b6b}
+*{box-sizing:border-box}
+body{margin:0;font:14px system-ui,Arial;background:var(--bg);color:var(--tx);padding:16px}
+h1{font-size:18px;margin:0}.sub{color:var(--mu);font-size:11px}
+.wrap{max-width:1300px;margin:14px auto;display:grid;grid-template-columns:400px 1fr;gap:14px}
+@media(max-width:980px){.wrap{grid-template-columns:1fr}}
+.panel{background:var(--p);border:1px solid var(--ln);border-radius:14px;padding:14px}
+label{display:block;font-size:11px;color:var(--mu);margin:8px 0 3px}
+textarea,input,select{width:100%;background:var(--p2);color:var(--tx);border:1px solid #333b66;border-radius:9px;padding:9px;font-size:13px;outline:0}
+textarea{min-height:90px;resize:vertical;font-family:ui-monospace,Consolas,monospace}
+.row{display:flex;gap:8px}.row>*{flex:1}
+button{cursor:pointer;border:0;border-radius:9px;padding:9px 12px;font-weight:600;font-size:13px;color:#0b0e1a;background:var(--ac);transition:.06s}
+button:hover{filter:brightness(1.08)}button:active{transform:scale(.98)}
+button.gh{background:0;color:var(--tx);border:1px solid #3a4370}
+button.gd{background:var(--ac2)}button.wn{background:#ffb347}
+button:disabled{opacity:.45;cursor:not-allowed}
+.hint{font-size:10px;color:var(--mu);margin-top:5px;line-height:1.4}
+.badge{display:inline-block;font-size:10px;padding:2px 7px;border-radius:99px;background:#243056;color:var(--ac2);border:1px solid #2f3b6b}
+.status{font-size:12px;color:var(--mu);min-height:16px}
+.err{color:var(--dg)}
+.stage{background:#0b0e1a;border:1px solid #333b66;border-radius:11px;padding:10px;display:flex;flex-direction:column;gap:8px;align-items:center}
+canvas{max-width:100%;border-radius:9px;display:none;cursor:grab}canvas:active{cursor:grabbing}
+.frames{display:flex;gap:6px;flex-wrap:wrap}
+.frames img{height:44px;border-radius:5px;border:1px solid #333b66;cursor:pointer}
+.frames img.on{border-color:var(--ac2);box-shadow:0 0 0 2px rgba(124,240,200,.4)}
+.hidden{display:none!important}
+kbd{background:#0b0e1a;border:1px solid #333b66;border-radius:4px;padding:0 4px;font-size:10px;color:var(--ac2)}
+.dl{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;justify-content:center}
+.dl button{font-size:12px;padding:9px 12px}
+.tg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.tg label{margin:0 0 2px}
+.sl{display:flex;align-items:center;gap:6px}.sl input[type=range]{flex:1}.sl output{width:46px;text-align:right;font-size:11px;color:var(--ac2)}
+</style>
+</head>
+<body>
+
+<div style="max-width:1300px;margin:0 auto">
+  <h1>🎞 GIF-Редактор</h1>
+  <div class="sub">Загрузи картинки или текст → двигай, крути, зеркаль → экспорт GIF / PNG / WebM / MP4.</div>
+</div>
+
+<div class="wrap">
+  <div>
+    <div class="panel">
+      <label>Кадры из картинок</label>
+      <div class="row">
+        <button id="li" class="gh">🖼 Загрузить</button>
+        <button id="ci" class="gh">✕ Очистить</button>
+      </div>
+      <input type="file" id="fi" accept="image/*" multiple class="hidden">
+      <div class="hint" id="ii">Картинки: 0</div>
+
+      <label for="src" style="margin-top:12px">…или текст (пункт = кадр)</label>
+      <textarea id="src" placeholder="Один пункт — один кадр"></textarea>
+
+      <div class="row" style="margin-top:8px">
+        <div><label for="ti">Заголовок</label><input type="text" id="ti" value="Презентация"></div>
+        <div><label for="fp2">Сек/кадр</label><input type="number" id="fp2" value="1.6" min="0.4" max="6" step="0.2"></div>
+      </div>
+      <div class="row">
+        <div><label for="ww">Ширина</label><input type="number" id="ww" value="720" min="320" max="1200" step="10"></div>
+        <div><label for="hh">Высота</label><input type="number" id="hh" value="480" min="240" max="900" step="10"></div>
+      </div>
+      <label for="th">Тема</label>
+      <select id="th"><option value="dark">Тёмная</option><option value="light">Светлая</option></select>
+
+      <div class="row" style="margin-top:12px">
+        <button id="bld" class="gd">▶ Собрать кадры</button>
+        <button id="ply" class="gh">▶ Проиграть</button>
+      </div>
+      <div class="hint">Если загружены картинки — кадры берутся из них. Иначе — из текста.</div>
+    </div>
+
+    <div class="panel" style="margin-top:12px">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <span class="badge">Трансформации активного кадра</span><span class="badge" id="aidx">—</span>
+      </div>
+      <div class="tg">
+        <div><label>Сдвиг X</label><div class="sl"><input type="range" id="tx" min="-400" max="400" value="0"><output id="txo">0</output></div></div>
+        <div><label>Сдвиг Y</label><div class="sl"><input type="range" id="ty" min="-400" max="400" value="0"><output id="tyo">0</output></div></div>
+        <div><label>Поворот °</label><div class="sl"><input type="range" id="rt" min="-180" max="180" value="0"><output id="rto">0</output></div></div>
+        <div><label>Масштаб</label><div class="sl"><input type="range" id="sc" min="0.2" max="3" value="1" step="0.02"><output id="sco">1.00</output></div></div>
+        <div><label>Прозрачность</label><div class="sl"><input type="range" id="al" min="0" max="1" value="1" step="0.02"><output id="alo">1.00</output></div></div>
+        <div><label>Зеркало</label><div class="row">
+          <button id="mx" class="gh">↔</button><button id="my" class="gh">↕</button><button id="rs" class="wn">⟲</button>
+        </div></div>
+      </div>
+      <div class="hint">Перетаскивай по canvas. <kbd>Ctrl</kbd>+колесо — масштаб. <kbd>←/→</kbd> — кадры. <kbd>R</kbd> сброс, <kbd>M</kbd>/<kbd>N</kbd> — зеркало.</div>
+    </div>
+  </div>
+
+  <div>
+    <div class="panel">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <span class="badge">Результат</span><span class="badge" id="fc">кадров: 0</span>
+      </div>
+      <div class="status" id="st" style="margin:6px 0">Готово. Загрузи картинки или текст.</div>
+      <div class="stage">
+        <canvas id="pv"></canvas>
+        <div id="frs" class="frames"></div>
+        <div id="dl" class="dl"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const S={frames:[],active:0,W:720,H:480,theme:'dark',sec:1.6,title:''};
+const today=()=>new Date().toISOString().slice(0,10);
+const defTr=()=>({tx:0,ty:0,rot:0,sc:1,al:1,mx:false,my:false});
+const IMG=[];
+
+/* ---- картинки ---- */
+function imgInfo(){$('ii').textContent='Картинки: '+IMG.length}
+function loadImg(file){return new Promise((res,rej)=>{
+  const u=URL.createObjectURL(file),im=new Image();
+  im.onload=()=>{URL.revokeObjectURL(u);res(im)};
+  im.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('Не открыть '+file.name))};
+  im.src=u})}
+async function addImgs(files){for(const f of files){if(!f.type.startsWith('image/'))continue;
+  try{const im=await loadImg(f);IMG.push({img:im,name:f.name})}catch(e){$('st').innerHTML='<span class="err">'+e.message+'</span>'}}
+  imgInfo();if(IMG.length)$('st').textContent='Картинки: '+IMG.length+'. Нажми «Собрать кадры».'}
+$('li').onclick=()=>$('fi').click();
+$('fi').onchange=async e=>{await addImgs(Array.from(e.target.files||[]));e.target.value=''};
+$('ci').onclick=()=>{IMG.length=0;imgInfo();$('st').textContent='Картинки очищены.';if(S.frames.length&&S.frames.every(f=>f.img))build($('src').value)};
+imgInfo();
+
+/* ---- разбор текста ---- */
+function parseT(raw){let t=(raw||'').trim();if(!t)return[];return t.split(/\n+/).map(s=>s.replace(/^[\s\-\*\d\.\)]+/,'').trim()).filter(Boolean)}
+
+/* ---- рендер ---- */
+function wrap(ctx,t,w){const ws=t.split(/\s+/),ls=[];let c='';for(const x of ws){const q=c?c+' '+x:x;if(ctx.measureText(q).width>w&&c){ls.push(c);c=x}else c=q}if(c)ls.push(c);return ls}
+function drawContent(ctx,fr,W,H){
+  const d=S.theme==='dark',bg=d?'#0b0e1a':'#f4f6ff',fg=d?'#e8ecff':'#141833',ac=d?'#7cf0c8':'#1e6fff',mu=d?'#9aa3c7':'#5a628a';
+  ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
+  if(fr.img){const iw=fr.img.naturalWidth,ih=fr.img.naturalHeight,k=Math.min(W/iw,H/ih),dw=iw*k,dh=ih*k;
+    ctx.drawImage(fr.img,(W-dw)/2,(H-dh)/2,dw,dh);
+    ctx.fillStyle=mu;ctx.font=`${Math.round(W*.024)}px system-ui,Arial`;ctx.textAlign='right';
+    ctx.fillText(`${fr.index} / ${fr.total}`,W*.93,H*.93);return}
+  ctx.fillStyle=ac;ctx.fillRect(0,0,W,6);
+  ctx.fillStyle=ac;ctx.font=`bold ${Math.round(W*.04)}px system-ui,Arial`;ctx.textAlign='left';ctx.textBaseline='top';
+  ctx.fillText(S.title||'',W*.07,H*.10);
+  ctx.fillStyle=fg;ctx.font=`${Math.round(W*.034)}px system-ui,Arial`;
+  const ls=wrap(ctx,fr.lines.join(' '),W*.86),lh=Math.round(W*.048);
+  ls.forEach((l,i)=>ctx.fillText(l,W*.07,H*.30+i*lh));
+  ctx.fillStyle=mu;ctx.font=`${Math.round(W*.024)}px system-ui,Arial`;ctx.textAlign='right';
+  ctx.fillText(`${fr.index} / ${fr.total}`,W*.93,H*.93);
+  ctx.textAlign='left';const r=Math.max(3,W*.006),g=r*3.2;let x=(W-g*(fr.total-1))/2;
+  for(let i=1;i<=fr.total;i++){ctx.beginPath();ctx.arc(x,H*.94,r,0,7);ctx.fillStyle=i===fr.index?ac:mu;ctx.globalAlpha=i===fr.index?1:.35;ctx.fill();ctx.globalAlpha=1;x+=g}}
+function renderTr(ctx,fr,W,H,tr){
+  const d=S.theme==='dark';ctx.fillStyle=d?'#0b0e1a':'#f4f6ff';ctx.fillRect(0,0,W,H);
+  const off=document.createElement('canvas');off.width=W;off.height=H;drawContent(off.getContext('2d'),fr,W,H);
+  ctx.save();ctx.globalAlpha=tr.al;ctx.translate(W/2+tr.tx,H/2+tr.ty);ctx.rotate(tr.rot*Math.PI/180);
+  ctx.scale(tr.sc*(tr.mx?-1:1),tr.sc*(tr.my?-1:1));ctx.drawImage(off,-W/2,-H/2);ctx.restore();ctx.globalAlpha=1}
+
+/* ---- сборка ---- */
+function build(raw){
+  S.W=parseInt($('ww').value)||720;S.H=parseInt($('hh').value)||480;
+  S.sec=parseFloat($('fp2').value)||1.6;S.theme=$('th').value;S.title=$('ti').value.trim();
+  let frames;
+  if(IMG.length){frames=IMG.map((it,i)=>({img:it.img,name:it.name,lines:[it.name],index:i+1,total:IMG.length,tr:defTr(),dataUrl:null}))}
+  else{const items=parseT(raw);if(!items.length)throw new Error('Нет текста и нет картинок');
+    frames=items.map((l,i)=>({lines:[l],index:i+1,total:items.length,tr:defTr(),dataUrl:null}))}
+  const cv=$('pv');cv.width=S.W;cv.height=S.H;cv.style.display='block';const ctx=cv.getContext('2d');
+  S.frames=frames;S.active=0;
+  S.frames.forEach(f=>{renderTr(ctx,f,S.W,S.H,f.tr);f.dataUrl=cv.toDataURL('image/png')});
+  renderThumbs();$('fc').textContent='кадров: '+S.frames.length;
+  $('st').textContent=IMG.length?'Кадры из картинок готовы.':'Кадры готовы.';
+  renderDL();syncT()}
+function renderThumbs(){const b=$('frs');b.innerHTML='';S.frames.forEach((f,i)=>{
+  const im=document.createElement('img');im.src=f.dataUrl;im.className=i===S.active?'on':'';
+  im.onclick=()=>{S.active=i;renderThumbs();syncT()};b.appendChild(im)})}
+function redrawActive(){const cv=$('pv'),ctx=cv.getContext('2d');const f=S.frames[S.active];if(!f)return;
+  renderTr(ctx,f,S.W,S.H,f.tr);f.dataUrl=cv.toDataURL('image/png');renderThumbs();renderDL()}
+
+/* ---- трансформации ---- */
+function syncT(){const f=S.frames[S.active];if(!f){$('aidx').textContent='—';return}
+  $('aidx').textContent=`Кадр ${S.active+1} / ${S.frames.length}`;
+  $('tx').value=f.tr.tx;$('ty').value=f.tr.ty;$('rt').value=f.tr.rot;$('sc').value=f.tr.sc;$('al').value=f.tr.al;
+  $('txo').textContent=f.tr.tx;$('tyo').textContent=f.tr.ty;$('rto').textContent=f.tr.rot;
+  $('sco').textContent=f.tr.sc.toFixed(2);$('alo').textContent=f.tr.al.toFixed(2)}
+function bindT(id,key,out,fn){$(id).oninput=()=>{const f=S.frames[S.active];if(!f)return;
+  f.tr[key]=parseFloat($(id).value);if(out)$(out).textContent=fn?fn(f.tr[key]):f.tr[key];redrawActive()}}
+bindT('tx','tx','txo');bindT('ty','ty','tyo');bindT('rt','rot','rto');
+bindT('sc','sc','sco',v=>v.toFixed(2));bindT('al','al','alo',v=>v.toFixed(2));
+$('mx').onclick=()=>{const f=S.frames[S.active];if(f){f.tr.mx=!f.tr.mx;redrawActive()}};
+$('my').onclick=()=>{const f=S.frames[S.active];if(f){f.tr.my=!f.tr.my;redrawActive()}};
+$('rs').onclick=()=>{const f=S.frames[S.active];if(f){f.tr=defTr();syncT();redrawActive()}};
+$('bld').onclick=()=>{try{build($('src').value)}catch(e){$('st').innerHTML='<span class="err">'+e.message+'</span>'}};
+
+/* ---- drag / wheel / keys ---- */
+(function(){const cv=$('pv');let dr=false,sx=0,sy=0,otx=0,oty=0;
+  cv.addEventListener('mousedown',e=>{const f=S.frames[S.active];if(!f)return;dr=true;sx=e.clientX;sy=e.clientY;otx=f.tr.tx;oty=f.tr.ty});
+  addEventListener('mousemove',e=>{if(!dr)return;const f=S.frames[S.active];if(!f)return;
+    const k=cv.width/cv.clientWidth;f.tr.tx=otx+(e.clientX-sx)*k;f.tr.ty=oty+(e.clientY-sy)*k;syncT();redrawActive()});
+  addEventListener('mouseup',()=>dr=false);
+  cv.addEventListener('wheel',e=>{if(!e.ctrlKey)return;e.preventDefault();const f=S.frames[S.active];if(!f)return;
+    f.tr.sc=Math.min(3,Math.max(.2,f.tr.sc*(e.deltaY<0?1.06:.94)));syncT();redrawActive()},{passive:false});
+})();
+addEventListener('keydown',e=>{if(!S.frames.length)return;const f=S.frames[S.active];
+  if(e.key==='ArrowRight'){S.active=(S.active+1)%S.frames.length;renderThumbs();syncT()}
+  if(e.key==='ArrowLeft'){S.active=(S.active-1+S.frames.length)%S.frames.length;renderThumbs();syncT()}
+  if(e.key.toLowerCase()==='r'&&f){f.tr=defTr();syncT();redrawActive()}
+  if(e.key.toLowerCase()==='m'&&f){f.tr.mx=!f.tr.mx;redrawActive()}
+  if(e.key.toLowerCase()==='n'&&f){f.tr.my=!f.tr.my;redrawActive()}});
+
+/* ---- проигрывание ---- */
+let timer=null;
+$('ply').onclick=()=>{if(!S.frames.length)return;clearInterval(timer);let i=0;
+  const cv=$('pv');const ctx=cv.getContext('2d');renderTr(ctx,S.frames[0],S.W,S.H,S.frames[0].tr);
+  timer=setInterval(()=>{i++;if(i>=S.frames.length){clearInterval(timer);return}renderTr(ctx,S.frames[i],S.W,S.H,S.frames[i].tr)},S.sec*1000)};
+
+/* ---- экспорт ---- */
+function dlb(b,n){const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=n;
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
+
+/* GIF export (переписано) */
+let _gifWorkerUrl = null;
+async function loadGif() {
+  if (window.GIF && _gifWorkerUrl) return window.GIF;
+  const base = 'https://cdn.jsdelivr.net/npm/gif.js@0.2.0/dist/';
+  if (!window.GIF) {
+    await new Promise((res, rej) => {
+      const s = document.createElement('script');
+      s.src = base + 'gif.js';
+      s.onload = res;
+      s.onerror = () => rej(new Error('gif.js не загрузился (проверьте интернет/CDN)'));
+      document.head.appendChild(s);
+    });
+  }
+  if (!_gifWorkerUrl) {
+    const r = await fetch(base + 'gif.worker.js');
+    if (!r.ok) throw new Error('gif.worker.js: HTTP ' + r.status);
+    const txt = await r.text();
+    _gifWorkerUrl = URL.createObjectURL(new Blob([txt], { type: 'application/javascript' }));
+  }
+  return window.GIF;
+}
+async function makeGif() {
+  const G = await loadGif();
+  if (!G) throw new Error('GIF-библиотека недоступна');
+  return await new Promise((resolve, reject) => {
+    let g;
+    try {
+      g = new G({ workers: 2, quality: 10, width: S.W, height: S.H,
+                  workerScript: _gifWorkerUrl, repeat: 0 });
+    } catch (e) { reject(new Error('gif.js init: ' + e.message)); return; }
+    g.on('finished', blob => resolve(blob));
+    g.on('error', e => reject(new Error('gif.js: ' + (e && e.message || e))));
+    g.on('progress', p => { $('st').textContent = 'GIF: ' + Math.round(p * 100) + '%'; });
+    const delay = Math.max(40, Math.round(S.sec * 1000));
+    let i = 0;
+    const addNext = () => {
+      if (i >= S.frames.length) { g.render(); return; }
+      const f = S.frames[i++];
+      const im = new Image();
+      im.onload = () => {
+        const c = document.createElement('canvas');
+        c.width = S.W; c.height = S.H;
+        c.getContext('2d').drawImage(im, 0, 0);
+        g.addFrame(c, { delay, copy: true });
+        addNext();
+      };
+      im.onerror = () => reject(new Error('Кадр ' + i + ' не загрузился'));
+      im.src = f.dataUrl;
+    };
+    addNext();
+    setTimeout(() => reject(new Error('GIF: таймаут (30с)')), 30000);
+  });
+}
+
+function d2b(u){const b=atob(u.split(',')[1]),a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return a}
+function crc(b){let c=0xffffffff;for(let i=0;i<b.length;i++){c^=b[i];for(let k=0;k<8;k++)c=(c>>>1)^(0xEDB88320&-(c&1))}return(c^0xffffffff)>>>0}
+function zip(files){const e=new TextEncoder(),ch=[],ce=[];let o=0;
+  const u16=v=>[v&255,(v>>8)&255],u32=v=>[v&255,(v>>8)&255,(v>>16)&255,(v>>24)&255];
+  for(const f of files){const n=e.encode(f.name),d=f.data,c=crc(d);
+    const l=new Uint8Array([0x50,0x4b,3,4,...u16(20),...u16(0),...u16(0),...u16(0),...u16(0),
+      ...u32(c),...u32(d.length),...u32(d.length),...u16(n.length),...u16(0),...n]);
+    ch.push(l,d);
+    ce.push(new Uint8Array([0x50,0x4b,1,2,...u16(20),...u16(20),...u16(0),...u16(0),...u16(0),...u16(0),
+      ...u32(c),...u32(d.length),...u32(d.length),...u16(n.length),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(o),...n]));
+    o+=l.length+d.length}
+  const cs=ce.reduce((s,x)=>s+x.length,0);
+  const end=new Uint8Array([0x50,0x4b,5,6,...u16(0),...u16(0),...u16(files.length),...u16(files.length),...u32(cs),...u32(o),...u16(0)]);
+  const parts=[...ch,...ce,end];
+  const total=parts.reduce((s,x)=>s+x.length,0);const out=new Uint8Array(total);let p=0;
+  for(const x of parts){out.set(x,p);p+=x.length}
+  return new Blob([out],{type:'application/zip'})}
+async function makeVideo(mime){if(!window.MediaRecorder)throw new Error('MediaRecorder не поддерживается');
+  if(!MediaRecorder.isTypeSupported(mime))throw new Error('Формат не поддерживается: '+mime);
+  const cv=document.createElement('canvas');cv.width=S.W;cv.height=S.H;const ctx=cv.getContext('2d');
+  const stream=cv.captureStream(30);
+  const rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:4_000_000});
+  const chunks=[];rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+  const done=new Promise(r=>rec.onstop=()=>r(new Blob(chunks,{type:mime})));
+  rec.start();
+  for(const f of S.frames){renderTr(ctx,f,S.W,S.H,f.tr);await new Promise(r=>setTimeout(r,Math.round(S.sec*1000)))}
+  rec.stop();return await done}
+function renderDL(){const b=$('dl');b.innerHTML='';const dis=!S.frames.length;
+  const mk=(t,cls,fn)=>{const x=document.createElement('button');x.textContent=t;if(cls)x.className=cls;
+    x.disabled=dis;x.onclick=fn;b.appendChild(x)};
+  mk('💾 GIF','gd',async()=>{
+    const btn=[...$('dl').children].find(x=>x.textContent.includes('GIF'));
+    if(btn)btn.disabled=true;
+    try{
+      $('st').textContent='GIF: подготовка…';
+      const bl=await makeGif();
+      if(!bl||!bl.size)throw new Error('Пустой GIF');
+      dlb(bl,`gif-${today()}.gif`);
+      $('st').textContent='GIF сохранён ('+(bl.size/1024|0)+' КБ)';
+    }catch(e){
+      $('st').innerHTML='<span class="err">GIF: '+e.message+'</span>';
+    }finally{
+      if(btn)btn.disabled=false;
+    }
+  });
+  mk('🖼 PNG zip','gh',()=>{const fs=S.frames.map((f,i)=>({name:`f-${String(i+1).padStart(2,'0')}.png`,data:d2b(f.dataUrl)}));
+    dlb(zip(fs),`frames-${today()}.zip`);$('st').textContent='ZIP сохранён'});
+  mk('🎬 WebM','gh',async()=>{try{$('st').textContent='WebM…';const bl=await makeVideo('video/webm;codecs=vp9');
+    dlb(bl,`gif-${today()}.webm`);$('st').textContent='WebM сохранён ('+(bl.size/1024|0)+' КБ)'}catch(e){$('st').innerHTML='<span class="err">'+e.message+'</span>'}});
+  mk('🎬 MP4','gh',async()=>{try{$('st').textContent='MP4…';const bl=await makeVideo('video/mp4;codecs=avc1');
+    dlb(bl,`gif-${today()}.mp4`);$('st').textContent='MP4 сохранён ('+(bl.size/1024|0)+' КБ)'}catch(e){$('st').innerHTML='<span class="err">'+e.message+'</span>'}});
+}
+</script>
+</body>
+</html>
